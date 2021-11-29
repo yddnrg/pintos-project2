@@ -163,7 +163,7 @@ start_process (void *file_name_)    /*edit by zty */
 int
 process_wait (tid_t child_tid UNUSED) 
 {
-  timer_sleep(1);
+  timer_sleep(60);
   return -1;
 }
 
