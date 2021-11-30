@@ -212,6 +212,14 @@ thread_create (const char *name, int priority,
      member cannot be observed. */
   old_level = intr_disable ();
 
+  /* add by zty */  //init child_thread_block
+  t->child_thread = malloc(sizeof(struct child_thread_block));
+  t->child_thread->tid = t->tid;
+  sema_init(&t->child_thread->sema,0);
+  list_push_back(&thread_current()->child_thread_list, &t->child_thread->child_elem);
+  t->child_thread->exit_stat = 0;
+  /* end */
+
   /* Stack frame for kernel_thread(). */
   kf = alloc_frame (t, sizeof *kf);
   kf->eip = NULL;
@@ -322,6 +330,12 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   intr_disable ();
   list_remove (&thread_current()->allelem);
+
+  /* add by zty */
+  thread_current()->child_thread->exit_stat = thread_current()->exit_code;
+  sema_up(&thread_current()->child_thread->sema);   // sema up semaphore for the  process 
+  /* end */
+  
   thread_current ()->status = THREAD_DYING;
   schedule ();
   NOT_REACHED ();
@@ -501,15 +515,13 @@ init_thread (struct thread *t, const char *name, int priority)
   {
     t->parent = thread_current();
   }
+  list_init(&t->child_thread_list);
   sema_init(&t->sema, 0);
-  /* end */
   t->success=true;
   /* end */
   /* change by rym */
   t->exit_code=-1;              //初始化退出码为-1
   /* change over*/
-
-  
 
   list_push_back (&all_list, &t->allelem);
 }

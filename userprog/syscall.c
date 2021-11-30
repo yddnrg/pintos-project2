@@ -44,7 +44,8 @@ syscall_handler (struct intr_frame *f UNUSED)
 {
   int * ptr = f->esp;
 
-	check_ptr_by_type(ptr);
+  check_ptr(ptr);	/* edit by rym */
+  check_ptr_by_type(ptr);
 
   int system_call = * ptr;
 
@@ -84,11 +85,11 @@ syscall_handler (struct intr_frame *f UNUSED)
 		break;
 
 		case SYS_READ:
-    f->eax = sys_read(*(ptr+5),*(ptr+6),*(ptr+7));
+    	f->eax = sys_read(*(ptr+5),*(ptr+6),*(ptr+7));
 		break;
 
 		case SYS_WRITE:
-    f->eax = sys_write(*(ptr+5),*(ptr+6),*(ptr+7));
+    	f->eax = sys_write(*(ptr+5),*(ptr+6),*(ptr+7));
 		break;
 
 		case SYS_SEEK:
@@ -103,9 +104,8 @@ syscall_handler (struct intr_frame *f UNUSED)
 		sys_close(*(ptr+1));
 		break;
 
-
 		default:
-		printf("Default %d\n",*ptr);
+		sys_exit(-1);
 	}
 }
 
@@ -150,9 +150,11 @@ check_ptr_by_type(int *ptr){
 		break;
 
 		default:
-		printf("Default %d\n",*ptr);
+		sys_exit(-1);
 	}
 }
+
+
 
 /* 
 检查指针
@@ -166,6 +168,7 @@ check_ptr(const void *vaddr)
     {
         sys_exit(-1);
     }
+
     /* 检查是否是合法user指针 */
     if (!is_user_vaddr(vaddr))
     {
@@ -177,6 +180,7 @@ check_ptr(const void *vaddr)
     {
         sys_exit(-1);
     }
+
     return ptr;
 }
 
@@ -212,7 +216,7 @@ pid_t sys_exec(const char *cmd_line)
 }
 int sys_wait(pid_t pid)
 {
-	return 0;
+	return process_wait(pid);
 }
 bool sys_create(const char *filename, unsigned fileinitial_size)
 {

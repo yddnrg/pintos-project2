@@ -3,6 +3,7 @@
         "tidl_alg_int.h": "c",
         "limits": "c",
         "syscall-nr.h": "c",
-        "timer.h": "c"
+        "timer.h": "c",
+        "list.h": "c"
     }
 }

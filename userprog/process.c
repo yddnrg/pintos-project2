@@ -40,7 +40,7 @@ process_execute (const char *file_name)   /* edit by zty */
   fn_copy = palloc_get_page (0);
 
   /* add by zty */
-  fn_copy = malloc(strlen(file_name)+1);   // how long
+  fn_copy = malloc(strlen(file_name)+1);
   strlcpy(fn_copy, file_name, strlen(file_name)+1);   // copy
   fn_name = malloc(strlen(file_name)+1);
   strlcpy(fn_name, file_name, strlen(file_name)+1);
@@ -69,7 +69,6 @@ process_execute (const char *file_name)   /* edit by zty */
   {
     return TID_ERROR;
   }
-  
   return tid;
 }
 
@@ -114,7 +113,6 @@ start_process (void *file_name_)    /*edit by zty */
   file_name = strtok_r(file_name, " " ,&rest_str);
   success = load (file_name, &if_.eip, &if_.esp);  //maybe have parament
 
-
   if(success)
   {
     int argc = 0;
@@ -129,7 +127,6 @@ start_process (void *file_name_)    /*edit by zty */
     push_stack(&if_.esp, argc, argv);
     thread_current()->parent->success = true;
     sema_up(&thread_current()->parent->sema);
-
   }
   else    /* if (!success) */ 
   {
@@ -160,12 +157,32 @@ start_process (void *file_name_)    /*edit by zty */
 
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
+
+   /* edit by zty */
 int
 process_wait (tid_t child_tid UNUSED) 
 {
-  timer_sleep(60);
-  return -1;
+  struct list * l = &thread_current()->child_thread_list;
+  struct list_elem *temp;
+  struct child_thread_block *temp1;
+  for(temp = list_begin(l);temp!=list_end(l);temp = list_next(temp))
+  {
+    temp1 = list_entry(temp, struct child_thread_block, child_elem);
+    if(temp1->tid == child_tid) 
+    {
+      sema_down(&temp1->sema);      //wait 
+      break;
+    }
+  }
+  if(temp == list_end(l))
+  {
+    return -1;
+  }
+  list_remove(temp);
+  return temp1->exit_stat;
 }
+
+/* end */
 
 /* Free the current process's resources. */
 void
@@ -312,7 +329,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
     }
 
   /* add by zty */
-   file_deny_write(file);
+  file_deny_write(file);
   /* end */  
 
   /* Read and verify executable header. */
@@ -399,7 +416,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
  done:
   /* We arrive here whether the load is successful or not. */
   file_close (file);
-  release_lock_file();
+  release_lock_file();    /* add by zty */
   return success;
 }
 

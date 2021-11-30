@@ -26,6 +26,18 @@ typedef int pid_t;
 #define PRI_DEFAULT 31                  /* Default priority. */
 #define PRI_MAX 63                      /* Highest priority. */
 
+
+/* add by zty */
+struct child_thread_block           //recording the child thread state if the thread create by thread_create(), for itself
+{
+   tid_t tid;
+   struct list_elem child_elem;
+   struct semaphore sema;
+   int exit_stat;
+};
+/* end */
+
+
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The
@@ -107,6 +119,8 @@ struct thread
    int exit_code;                       /* 退出码 */
 
    /* add by zty */
+   struct list child_thread_list;      /* list of child */
+   struct child_thread_block * child_thread; /* thread information */
    struct semaphore sema;
    bool success;
    struct thread* parent;
