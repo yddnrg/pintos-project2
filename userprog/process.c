@@ -64,7 +64,7 @@ process_execute (const char *file_name)   /* edit by zty */
   free(fn_name);
   if (tid == TID_ERROR) {
     free(fn_copy);
-    palloc_free_page (fn_copy);
+    // palloc_free_page (fn_copy);
     return tid;
   }
 
@@ -134,7 +134,7 @@ start_process (void *file_name_)    /*edit by zty */
   }
   else    /* if (!success) */ 
   {
-    palloc_free_page (file_name);     
+    // palloc_free_page (file_name);     
     thread_current()->parent->success = false;
     sema_up(&thread_current()->parent->sema);
     thread_exit ();

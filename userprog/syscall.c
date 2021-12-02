@@ -119,8 +119,6 @@ syscall_handler(struct intr_frame *f UNUSED)
 		sys_exit(-1);
 	}
 
-    if(f->eax==-1)
-        sys_exit(-1);
 }
 
 /* 
