@@ -19,9 +19,13 @@
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 #include "devices/timer.h"
+#include "userprog/syscall.h"
 
-static thread_func start_process NO_RETURN;
-static bool load (const char *cmdline, void (**eip) (void), void **esp);
+static thread_func start_process
+NO_RETURN;
+
+static bool load(const char *cmdline, void (**eip)(void), void **esp);
+
 void push_stack(void **esp, int argc, int argv[]);
 
 /* Starts a new thread running a user program loaded from
@@ -186,30 +190,38 @@ process_wait (tid_t child_tid UNUSED)
 
 /* Free the current process's resources. */
 void
-process_exit (void)
-{
-  struct thread *cur = thread_current ();
-  uint32_t *pd;
+process_exit(void) {
+    struct thread *cur = thread_current();
+    uint32_t *pd;
 
-  /* change by rym ,输出退出码*/
-  printf("%s: exit(%d)\n",cur->name,cur->exit_code);
-  /* change over */
+    /* change by rym ,输出退出码*/
+    printf("%s: exit(%d)\n", cur->name, cur->exit_code);
+    /* change over */
 
-  /* Destroy the current process's page directory and switch back
-     to the kernel-only page directory. */
-  pd = cur->pagedir;
-  if (pd != NULL) 
-    {
-      /* Correct ordering here is crucial.  We must set
-         cur->pagedir to NULL before switching page directories,
-         so that a timer interrupt can't switch back to the
-         process page directory.  We must activate the base page
-         directory before destroying the process's page
-         directory, or our active page directory will be one
-         that's been freed (and cleared). */
-      cur->pagedir = NULL;
-      pagedir_activate (NULL);
-      pagedir_destroy (pd);
+    /* add by zhy */
+    /* 释放所有打开的文件，并释放相关的资源。 */
+    struct list_elem *e, *next_elem;
+    for (e = list_begin(&(cur->open_file_list)); e != list_end(&(cur->open_file_list)); e = next_elem) {
+        struct open_file_list_elem *ofle = list_entry(e,
+        struct open_file_list_elem, elem);
+        file_close(ofle->file);
+        next_elem = list_next(e);
+        free(ofle);
+    }
+    /* Destroy the current process's page directory and switch back
+       to the kernel-only page directory. */
+    pd = cur->pagedir;
+    if (pd != NULL) {
+        /* Correct ordering here is crucial.  We must set
+           cur->pagedir to NULL before switching page directories,
+           so that a timer interrupt can't switch back to the
+           process page directory.  We must activate the base page
+           directory before destroying the process's page
+           directory, or our active page directory will be one
+           that's been freed (and cleared). */
+        cur->pagedir = NULL;
+        pagedir_activate(NULL);
+        pagedir_destroy(pd);
     }
 }
 

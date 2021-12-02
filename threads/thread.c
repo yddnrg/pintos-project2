@@ -522,6 +522,9 @@ init_thread (struct thread *t, const char *name, int priority)
   /* change by rym */
   t->exit_code=-1;              //初始化退出码为-1
   /* change over*/
+  /* add by zhy */
+    list_init(&(t->open_file_list));
+    t->next_fd = FD_START;//初始化
 
   list_push_back (&all_list, &t->allelem);
 }

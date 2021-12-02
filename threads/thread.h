@@ -25,8 +25,8 @@ typedef int pid_t;
 #define PRI_MIN 0                       /* Lowest priority. */
 #define PRI_DEFAULT 31                  /* Default priority. */
 #define PRI_MAX 63                      /* Highest priority. */
-
-
+/* add by zhy */
+#define FD_START 2
 /* add by zty */
 struct child_thread_block           //recording the child thread state if the thread create by thread_create(), for itself
 {
@@ -37,7 +37,12 @@ struct child_thread_block           //recording the child thread state if the th
 };
 /* end */
 
-
+/* add by zhy */
+struct open_file_list_elem {
+    struct file *file;                  /* 打开的文件 */
+    int fd;                             /* fd 编号 */
+    struct list_elem elem;              /* 列表的元素 */
+};
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The
@@ -125,6 +130,9 @@ struct thread
    bool success;
    struct thread* parent;
    /* end */
+    /* add by zhy */
+    struct list open_file_list;     /* 打开的文件列表 */
+    int next_fd;                    /* 下一个应分配的fd */
   };
 
 /* If false (default), use round-robin scheduler.
