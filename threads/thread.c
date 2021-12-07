@@ -4,10 +4,12 @@
 #include <random.h>
 #include <stdio.h>
 #include <string.h>
+#include <filesys/file.h>
 #include "threads/flags.h"
 #include "threads/interrupt.h"
 #include "threads/intr-stubs.h"
 #include "threads/palloc.h"
+#include "threads/malloc.h"
 #include "threads/switch.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
@@ -36,6 +38,10 @@ static struct thread *initial_thread;
 
 /* Lock used by allocate_tid(). */
 static struct lock tid_lock;
+
+/* add by zty */
+static struct lock lock_file;
+/* end*/
 
 /* Stack frame for kernel_thread(). */
 struct kernel_thread_frame 
@@ -84,12 +90,29 @@ static tid_t allocate_tid (void);
 
    It is not safe to call thread_current() until this function
    finishes. */
+
+/* add by zty*/
+void 
+acquire_lock_file()
+{
+  lock_acquire(&lock_file);
+}   
+
+void 
+release_lock_file()
+{
+  lock_release(&lock_file);
+}
+/* end */
+
 void
 thread_init (void) 
 {
   ASSERT (intr_get_level () == INTR_OFF);
-
   lock_init (&tid_lock);
+  /* add by zty */
+  lock_init (&lock_file);
+  /* end*/ 
   list_init (&ready_list);
   list_init (&all_list);
 
@@ -188,6 +211,14 @@ thread_create (const char *name, int priority,
      Do this atomically so intermediate values for the 'stack' 
      member cannot be observed. */
   old_level = intr_disable ();
+
+  /* add by zty */  //init child_thread_block
+  t->child_thread = malloc(sizeof(struct child_thread_block));
+  t->child_thread->tid = t->tid;
+  sema_init(&t->child_thread->sema,0);
+  list_push_back(&thread_current()->child_thread_list, &t->child_thread->child_elem);
+  t->child_thread->exit_stat = 0;
+  /* end */
 
   /* Stack frame for kernel_thread(). */
   kf = alloc_frame (t, sizeof *kf);
@@ -299,6 +330,12 @@ thread_exit (void)
      when it calls thread_schedule_tail(). */
   intr_disable ();
   list_remove (&thread_current()->allelem);
+
+  /* add by zty */
+  thread_current()->child_thread->exit_stat = thread_current()->exit_code;
+  sema_up(&thread_current()->child_thread->sema);   // sema up semaphore for the  process 
+  /* end */
+  
   thread_current ()->status = THREAD_DYING;
   schedule ();
   NOT_REACHED ();
@@ -469,10 +506,25 @@ init_thread (struct thread *t, const char *name, int priority)
   t->stack = (uint8_t *) t + PGSIZE;
   t->priority = priority;
   t->magic = THREAD_MAGIC;
-  
+  /* add by zty */
+  if(t==initial_thread) 
+  {
+    t->parent == NULL;
+  }
+  else 
+  {
+    t->parent = thread_current();
+  }
+  list_init(&t->child_thread_list);
+  sema_init(&t->sema, 0);
+  t->success=true;
+  /* end */
   /* change by rym */
   t->exit_code=-1;              //初始化退出码为-1
   /* change over*/
+  /* add by zhy */
+    list_init(&(t->open_file_list));
+    t->next_fd = FD_START;//初始化
 
   list_push_back (&all_list, &t->allelem);
 }

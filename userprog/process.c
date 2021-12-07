@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <threads/malloc.h>
 #include "userprog/gdt.h"
 #include "userprog/pagedir.h"
 #include "userprog/tss.h"
@@ -17,54 +18,129 @@
 #include "threads/palloc.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
+#include "devices/timer.h"
+#include "userprog/syscall.h"
 
-static thread_func start_process NO_RETURN;
-static bool load (const char *cmdline, void (**eip) (void), void **esp);
+static thread_func start_process
+NO_RETURN;
+
+static bool load(const char *cmdline, void (**eip)(void), void **esp);
+
+void push_stack(void **esp, int argc, int argv[]);
 
 /* Starts a new thread running a user program loaded from
    FILENAME.  The new thread may be scheduled (and may even exit)
    before process_execute() returns.  Returns the new process's
    thread id, or TID_ERROR if the thread cannot be created. */
 tid_t
-process_execute (const char *file_name) 
+process_execute (const char *file_name)   /* edit by zty */
 {
   char *fn_copy;
+  char *fn_name;
   tid_t tid;
 
   /* Make a copy of FILE_NAME.
      Otherwise there's a race between the caller and load(). */
   fn_copy = palloc_get_page (0);
+
+  /* add by zty */
+  fn_copy = malloc(strlen(file_name)+1);
+  strlcpy(fn_copy, file_name, strlen(file_name)+1);   // copy
+  fn_name = malloc(strlen(file_name)+1);
+  strlcpy(fn_name, file_name, strlen(file_name)+1);
+  /*    end     */
+
   if (fn_copy == NULL)
     return TID_ERROR;
-  strlcpy (fn_copy, file_name, PGSIZE);
+  // strlcpy (fn_copy, file_name, PGSIZE); // ?
+
+  /* add by zty */
+  char *rest_str;
+  fn_name = strtok_r(fn_name, " ", &rest_str);
+  /* end */
 
   /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create (file_name, PRI_DEFAULT, start_process, fn_copy);
-  if (tid == TID_ERROR)
-    palloc_free_page (fn_copy); 
+  tid = thread_create (fn_name, PRI_DEFAULT, start_process, fn_copy);
+  free(fn_name);
+  if (tid == TID_ERROR) {
+    free(fn_copy);
+    // palloc_free_page (fn_copy);
+    return tid;
+  }
+
+  sema_down(&thread_current()->sema);
+  if(!thread_current()->success)
+  {
+    return TID_ERROR;
+  }
   return tid;
+}
+
+/* add by zty address argument*/
+void 
+push_stack(void **esp, int argc, int argv[]) 
+{
+  *esp = (int)*esp & 0xfffffffc;    //mod 4//
+  *esp -= 4;
+  *(int *) *esp = 0;
+  for(int i = argc - 1; i >= 0 ; i--) 
+  {
+    *esp -= 4;
+    *(int *)*esp = argv[i];
+  }
+  *esp -= 4;
+  *(int *) *esp = (int) *esp + 4;
+  *esp -= 4;
+  *(int *) *esp = argc;
+  *esp -= 4;
+  *(int *) *esp = 0;
 }
 
 /* A thread function that loads a user process and starts it
    running. */
 static void
-start_process (void *file_name_)
+start_process (void *file_name_)    /*edit by zty */
 {
   char *file_name = file_name_;
   struct intr_frame if_;
   bool success;
+
+  char *filep_protect=malloc(strlen(file_name)+1);
+  strlcpy(filep_protect,file_name,strlen(file_name)+1);
 
   /* Initialize interrupt frame and load executable. */
   memset (&if_, 0, sizeof if_);
   if_.gs = if_.fs = if_.es = if_.ds = if_.ss = SEL_UDSEG;
   if_.cs = SEL_UCSEG;
   if_.eflags = FLAG_IF | FLAG_MBS;
-  success = load (file_name, &if_.eip, &if_.esp);
+  char *token, *rest_str;
+  file_name = strtok_r(file_name, " " ,&rest_str);
+  success = load (file_name, &if_.eip, &if_.esp);  //maybe have parament
 
-  /* If load failed, quit. */
-  palloc_free_page (file_name);
-  if (!success) 
+  if(success)
+  {
+    int argc = 0;
+    int argv[100];
+    for(token = strtok_r(filep_protect," ",&rest_str) ; token!=NULL ; token = strtok_r(NULL, " ", &rest_str))
+    {
+      int parament_size = strlen(token) + 1;
+      if_.esp -= parament_size;
+      memcpy(if_.esp, token, parament_size);
+      argv[argc++] = (int)if_.esp;
+    }
+    push_stack(&if_.esp, argc, argv);
+    thread_current()->parent->success = true;
+    sema_up(&thread_current()->parent->sema);
+  }
+  else    /* if (!success) */ 
+  {
+    // palloc_free_page (file_name);     
+    thread_current()->parent->success = false;
+    sema_up(&thread_current()->parent->sema);
     thread_exit ();
+  }
+  /* If load failed, quit. */
+  
 
   /* Start the user process by simulating a return from an
      interrupt, implemented by intr_exit (in
@@ -85,38 +161,67 @@ start_process (void *file_name_)
 
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
+
+   /* edit by zty */
 int
 process_wait (tid_t child_tid UNUSED) 
 {
-  return -1;
+  struct list * l = &thread_current()->child_thread_list;
+  struct list_elem *temp;
+  struct child_thread_block *temp1;
+  for(temp = list_begin(l);temp!=list_end(l);temp = list_next(temp))
+  {
+    temp1 = list_entry(temp, struct child_thread_block, child_elem);
+    if(temp1->tid == child_tid) 
+    {
+      sema_down(&temp1->sema);      //wait 
+      break;
+    }
+  }
+  if(temp == list_end(l))
+  {
+    return -1;
+  }
+  list_remove(temp);
+  return temp1->exit_stat;
 }
+
+/* end */
 
 /* Free the current process's resources. */
 void
-process_exit (void)
-{
-  struct thread *cur = thread_current ();
-  uint32_t *pd;
+process_exit(void) {
+    struct thread *cur = thread_current();
+    uint32_t *pd;
 
-  /* change by rym ,输出退出码*/
-  printf("%s: exit(%d)\n",cur->name,cur->exit_code);
-  /* change over */
+    /* change by rym ,输出退出码*/
+    printf("%s: exit(%d)\n", cur->name, cur->exit_code);
+    /* change over */
 
-  /* Destroy the current process's page directory and switch back
-     to the kernel-only page directory. */
-  pd = cur->pagedir;
-  if (pd != NULL) 
-    {
-      /* Correct ordering here is crucial.  We must set
-         cur->pagedir to NULL before switching page directories,
-         so that a timer interrupt can't switch back to the
-         process page directory.  We must activate the base page
-         directory before destroying the process's page
-         directory, or our active page directory will be one
-         that's been freed (and cleared). */
-      cur->pagedir = NULL;
-      pagedir_activate (NULL);
-      pagedir_destroy (pd);
+    /* add by zhy */
+    /* 释放所有打开的文件，并释放相关的资源。 */
+    struct list_elem *e, *next_elem;
+    for (e = list_begin(&(cur->open_file_list)); e != list_end(&(cur->open_file_list)); e = next_elem) {
+        struct open_file_list_elem *ofle = list_entry(e,
+        struct open_file_list_elem, elem);
+        file_close(ofle->file);
+        next_elem = list_next(e);
+        free(ofle);
+    }
+    /* Destroy the current process's page directory and switch back
+       to the kernel-only page directory. */
+    pd = cur->pagedir;
+    if (pd != NULL) {
+        /* Correct ordering here is crucial.  We must set
+           cur->pagedir to NULL before switching page directories,
+           so that a timer interrupt can't switch back to the
+           process page directory.  We must activate the base page
+           directory before destroying the process's page
+           directory, or our active page directory will be one
+           that's been freed (and cleared). */
+        cur->pagedir = NULL;
+        pagedir_activate(NULL);
+        pagedir_destroy(pd);
     }
 }
 
@@ -218,20 +323,26 @@ load (const char *file_name, void (**eip) (void), void **esp)
   off_t file_ofs;
   bool success = false;
   int i;
-
+  
   /* Allocate and activate page directory. */
   t->pagedir = pagedir_create ();
   if (t->pagedir == NULL) 
     goto done;
   process_activate ();
-
+  /* add by zty */
+  acquire_lock_file();
   /* Open executable file. */
+
   file = filesys_open (file_name);
   if (file == NULL) 
     {
       printf ("load: %s: open failed\n", file_name);
       goto done; 
     }
+
+  /* add by zty */
+  file_deny_write(file);
+  /* end */  
 
   /* Read and verify executable header. */
   if (file_read (file, &ehdr, sizeof ehdr) != sizeof ehdr
@@ -317,6 +428,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
  done:
   /* We arrive here whether the load is successful or not. */
   file_close (file);
+  release_lock_file();    /* add by zty */
   return success;
 }
 

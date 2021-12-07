@@ -4,6 +4,7 @@
 #include <debug.h>
 #include <list.h>
 #include <stdint.h>
+#include <threads/synch.h>
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -24,7 +25,24 @@ typedef int pid_t;
 #define PRI_MIN 0                       /* Lowest priority. */
 #define PRI_DEFAULT 31                  /* Default priority. */
 #define PRI_MAX 63                      /* Highest priority. */
+/* add by zhy */
+#define FD_START 2
+/* add by zty */
+struct child_thread_block           //recording the child thread state if the thread create by thread_create(), for itself
+{
+   tid_t tid;
+   struct list_elem child_elem;
+   struct semaphore sema;
+   int exit_stat;
+};
+/* end */
 
+/* add by zhy */
+struct open_file_list_elem {
+    struct file *file;                  /* 打开的文件 */
+    int fd;                             /* fd 编号 */
+    struct list_elem elem;              /* 列表的元素 */
+};
 /* A kernel thread or user process.
 
    Each thread structure is stored in its own 4 kB page.  The
@@ -105,12 +123,27 @@ struct thread
    /* change by rym */
    int exit_code;                       /* 退出码 */
 
+   /* add by zty */
+   struct list child_thread_list;      /* list of child */
+   struct child_thread_block * child_thread; /* thread information */
+   struct semaphore sema;
+   bool success;
+   struct thread* parent;
+   /* end */
+    /* add by zhy */
+    struct list open_file_list;     /* 打开的文件列表 */
+    int next_fd;                    /* 下一个应分配的fd */
   };
 
 /* If false (default), use round-robin scheduler.
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "-o mlfqs". */
 extern bool thread_mlfqs;
+
+/*add by zty */
+void acquire_lock_file();
+void release_lock_file();
+/* end */
 
 void thread_init (void);
 void thread_start (void);
