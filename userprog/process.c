@@ -194,6 +194,11 @@ process_exit(void) {
     struct thread *cur = thread_current();
     uint32_t *pd;
 
+		/* add by hwh */
+/*
+		int exit_code = cur->exit_code;
+		if (exit_code == THREAD_DYING) sys_exit(-1);
+*/
     /* change by rym ,输出退出码*/
     printf("%s: exit(%d)\n", cur->name, cur->exit_code);
     /* change over */
@@ -329,6 +334,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
   if (t->pagedir == NULL) 
     goto done;
   process_activate ();
+
   /* add by zty */
   acquire_lock_file();
   /* Open executable file. */
@@ -342,8 +348,9 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
   /* add by zty */
   file_deny_write(file);
-  /* end */  
-
+	t->file_owned = file;
+  /* end hwh*/  
+	
   /* Read and verify executable header. */
   if (file_read (file, &ehdr, sizeof ehdr) != sizeof ehdr
       || memcmp (ehdr.e_ident, "\177ELF\1\1\1", 7)
@@ -427,7 +434,6 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* We arrive here whether the load is successful or not. */
-  file_close (file);
   release_lock_file();    /* add by zty */
   return success;
 }
@@ -579,3 +585,6 @@ install_page (void *upage, void *kpage, bool writable)
   return (pagedir_get_page (t->pagedir, upage) == NULL
           && pagedir_set_page (t->pagedir, upage, kpage, writable));
 }
+
+
+

@@ -133,6 +133,9 @@ struct thread
     /* add by zhy */
     struct list open_file_list;     /* 打开的文件列表 */
     int next_fd;                    /* 下一个应分配的fd */
+
+		/*add by hwh */
+		struct file * file_owned;       /* The file opened*/
   };
 
 /* If false (default), use round-robin scheduler.

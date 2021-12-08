@@ -41,7 +41,6 @@ bool is_valid_string(const char *str);
 bool is_valid_buffer(const char *buffer, const unsigned size);
 
 struct file *get_file_by_fd(int fd, struct list_elem **e);
-struct thread_file *find_file_id(int fd);
 
 void syscall_init(void)
 {
@@ -246,11 +245,15 @@ int sys_write(int fd, const void *buffer, unsigned fdbuffersize) {
     else {
         struct file *file = get_file_by_fd(fd, NULL);
 
-        if (file == NULL)
+        if (file == NULL){
             sys_exit(-1);
-        acquire_lock_f();
-        return file_write(file, buffer, fdbuffersize);
-        release_lock_f();
+						return 0;
+				}
+				
+				acquire_lock_file();
+        int t = file_write(file, buffer, fdbuffersize);
+				release_lock_file();
+				return t;
     }
 }
 
@@ -275,18 +278,21 @@ bool sys_create(const char *filename, unsigned fileinitial_size) {
     /* 判断文件名是否非空 */
     if (strlen(filename) == 0)
         return 0;
-    acquire_lock_f();
-    return filesys_create(filename, fileinitial_size);
-    release_lock_f();
+		acquire_lock_file();
+    bool flag = filesys_create(filename, fileinitial_size);
+		release_lock_file();
+		return flag;
 }
 
 /* realized by zhy */
 bool sys_remove(const char *file) {
     if (!is_valid_string(file))
         sys_exit(-1);
-    acquire_lock_f();
-    return filesys_remove(file);
-    release_lock_f();
+
+		acquire_lock_file();
+    bool flag = filesys_remove(file);
+		release_lock_file();
+		return flag;
 }
 
 /* realized by zhy */
@@ -304,8 +310,10 @@ int sys_open(const char *file) {
     /* 申请空间存放打开文件列表的元素 */
     struct open_file_list_elem *e = (struct open_file_list_elem *) malloc(sizeof(struct open_file_list_elem));
 
+		acquire_lock_file();
     /* 使用文件系统打开文件 */
     e->file = filesys_open(file);
+		release_lock_file();
 
     /* 如果打开失败，则释放元素 */
     if (e->file == NULL) {
@@ -323,9 +331,11 @@ int sys_filesize(int fd) {
     struct file *file = get_file_by_fd(fd, NULL);
     if (file == NULL)
         sys_exit(-1);
-    acquire_lock_f();
-    return file_length(file);
-    release_lock_f();
+
+		acquire_lock_file();
+    int len = file_length(file);
+		release_lock_file();
+		return len;
 }
 /* realized by zhy */
 /* 返回读取到的内容的字节数 */
@@ -351,40 +361,32 @@ int sys_read(int fd, void *buffer, unsigned fdbuffersize) {
         if (file == NULL)
             sys_exit(-1);
 
-        return file_read(file, buffer, fdbuffersize);
+				acquire_lock_file();
+        int t =  file_read(file, buffer, fdbuffersize);
+				release_lock_file();
+				return t;
     }
 }
 
-/* realized by hwh */
+/* realized by hwh*/
 void sys_seek(int fd, unsigned fdposition) {
-    uint32_t *user_ptr = f->esp;
-    check_ptr2 (user_ptr + 5);
-    *user_ptr++;
-    struct thread_file *file_temp = find_file_id (*user_ptr);
-    if (file_temp)
-    {
-        acquire_lock_f ();
-        file_seek (file_temp->file, *(user_ptr+1));
-        release_lock_f ();
-    }
-    return;
+    struct file *file = get_file_by_fd(fd, NULL);
+    if (file == NULL)
+        sys_exit(-1);
+
+		acquire_lock_file();
+    file_seek(file,fdposition);
+		release_lock_file();
 }
 
-/* realized by hwh */
 unsigned sys_tell(int fd) {
-    uint32_t *user_ptr = f->esp;
-    check_ptr2 (user_ptr + 1);
-    *user_ptr++;
-    struct thread_file *thread_file_temp = find_file_id (*user_ptr);
-    if (thread_file_temp)
-    {
-        acquire_lock_f ();
-        f->eax = file_tell (thread_file_temp->file);
-        release_lock_f ();
-    }else{
-        f->eax = -1;
-    }
-    return 0;
+    struct file *file = get_file_by_fd(fd, NULL);
+    if (file == NULL)
+        sys_exit(-1);
+
+		acquire_lock_file();
+    file_tell(file);
+		release_lock_file();
 }
 
 /* realized by zhy */
@@ -397,12 +399,11 @@ void sys_close(int fd) {
         sys_exit(-1);
 
     /* 关闭对应文件，移除列表项，释放列表元素。 */
-    acquire_lock_f();
+		acquire_lock_file();
     file_close(file);
-    release_lock_f();
+		release_lock_file();
     list_remove(e);
-    free(list_entry(e,
-    struct open_file_list_elem, elem));
+    free(list_entry(e, struct open_file_list_elem, elem));
 }
 
 /* add by zhy */
@@ -456,18 +457,3 @@ struct file *get_file_by_fd(int fd, struct list_elem **e) {
     return file;
 }
 
-/* add by hwh */
-/* 写法不同索性又写了一个*/
-struct thread_file * 
-find_file_id (int file_id)
-{
-  struct list_elem *e;
-  struct thread_file * thread_file_temp = NULL;
-  struct list *files = &thread_current ()->files;
-  for (e = list_begin (files); e != list_end (files); e = list_next (e)){
-    thread_file_temp = list_entry (e, struct thread_file, file_elem);
-    if (file_id == thread_file_temp->fd)
-      return thread_file_temp;
-  }
-  return false;
-}
