@@ -329,13 +329,30 @@ thread_exit (void)
      and schedule another process.  That process will destroy us
      when it calls thread_schedule_tail(). */
   intr_disable ();
-  list_remove (&thread_current()->allelem);
+  
+	//printf("%s: exit(%d)\n",thread_name(),thread_current()->exit_code);
 
   /* add by zty */
   thread_current()->child_thread->exit_stat = thread_current()->exit_code;
   sema_up(&thread_current()->child_thread->sema);   // sema up semaphore for the  process 
   /* end */
-  
+
+	/* add by hwh*/
+	file_close(thread_current()->file_owned);
+	/*struct list_elem *e;
+	struct list *open_file_list = &thread_current()->open_file_list;
+	while(!list_empty(open_file_list))
+	{
+		e =list_pop_front(open_file_list);
+		struct open_file_list_elem *f = list_entry(e, struct open_file_list_elem, elem);
+		acquire_lock_file();
+		file_close(f->file);
+		release_lock_file();
+		list_remove(e);
+		free(f);
+	}*/
+
+	list_remove(&thread_current()->allelem);
   thread_current ()->status = THREAD_DYING;
   schedule ();
   NOT_REACHED ();

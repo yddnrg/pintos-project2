@@ -144,8 +144,8 @@ struct thread
 extern bool thread_mlfqs;
 
 /*add by zty */
-void acquire_lock_file();
-void release_lock_file();
+void acquire_lock_file(void);
+void release_lock_file(void);
 /* end */
 
 void thread_init (void);
